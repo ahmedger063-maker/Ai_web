@@ -5,12 +5,9 @@ name: Sigma Bridge
 on:
   workflow_dispatch:
     inputs:
-      bridge_token:
-        description: "bridge_token (بيتولد من الموقع)"
-        required: true
       auto_restart:
         description: "إعادة التشغيل تلقائيًا بعد انتهاء المدة (6 ساعات حد أقصى للـ job)"
-        default: "true"
+        default: false"
 
 concurrency:
   group: sigma-bridge
