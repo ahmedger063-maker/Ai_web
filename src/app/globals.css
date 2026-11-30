@@ -1,0 +1,87 @@
+@import "tailwindcss";
+
+@custom-variant dark (&:where(.dark, .dark *));
+
+:root {
+  --bg: #faf9f5;
+  --surface: #ffffff;
+  --side: #f3f1ea;
+  --line: #e6e3d8;
+  --fg: #1f1e1d;
+  --muted: #77746b;
+  --accent: #6d5bd0;
+  --accent-soft: #ece9fb;
+  --hover: rgba(40, 30, 10, 0.06);
+  --danger: #c0392b;
+  --ok: #2e8b57;
+}
+
+.dark {
+  --bg: #1f1e1d;
+  --surface: #2a2927;
+  --side: #181817;
+  --line: #3a3835;
+  --fg: #f1efe8;
+  --muted: #a19e94;
+  --accent: #9b8cf5;
+  --accent-soft: #34304f;
+  --hover: rgba(255, 255, 255, 0.07);
+  --danger: #ef6c5d;
+  --ok: #55c08a;
+}
+
+@theme inline {
+  --color-bg: var(--bg);
+  --color-surface: var(--surface);
+  --color-side: var(--side);
+  --color-line: var(--line);
+  --color-fg: var(--fg);
+  --color-muted: var(--muted);
+  --color-accent: var(--accent);
+  --color-accent-soft: var(--accent-soft);
+  --color-hover: var(--hover);
+  --color-danger: var(--danger);
+  --color-ok: var(--ok);
+}
+
+html,
+body {
+  height: 100%;
+}
+
+body {
+  background: var(--bg);
+  color: var(--fg);
+  font-family: system-ui, -apple-system, "Segoe UI", Tahoma, "Noto Sans Arabic", Arial, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+.ltr-code {
+  direction: ltr;
+  text-align: left;
+  unicode-bidi: plaintext;
+}
+
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--line) transparent;
+}
+
+@keyframes sigma-blink {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.2; }
+}
+.caret {
+  display: inline-block;
+  width: 8px;
+  height: 1em;
+  margin-inline-start: 2px;
+  vertical-align: text-bottom;
+  background: var(--accent);
+  border-radius: 2px;
+  animation: sigma-blink 1s infinite;
+}
+
+button:disabled {
+  cursor: not-allowed;
+}
