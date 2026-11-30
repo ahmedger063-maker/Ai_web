@@ -1,0 +1,117 @@
+name: Sigma Bridge
+
+# بيشغّل البريدج + Ollama على GitHub Actions، وبيفتح نفق Cloudflare،
+# وبينشر الرابط في فرع bridge-state علشان الموقع يكتشفه تلقائيًا.
+on:
+  workflow_dispatch:
+    inputs:
+      bridge_token:
+        description: "bridge_token (بيتولد من الموقع)"
+        required: true
+      auto_restart:
+        description: "إعادة التشغيل تلقائيًا بعد انتهاء المدة (6 ساعات حد أقصى للـ job)"
+        default: "true"
+
+concurrency:
+  group: sigma-bridge
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  bridge:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    env:
+      BRIDGE_TOKEN: ${{ inputs.bridge_token }}
+      BRIDGE_MODE: actions
+      SIGMA_DATA: /mnt/sigma-data
+      OLLAMA_MODELS: /mnt/sigma-data/ollama
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Mask token
+        run: echo "::add-mask::$BRIDGE_TOKEN"
+
+      - name: Prepare data dir
+        run: |
+          sudo mkdir -p /mnt/sigma-data
+          sudo chown -R "$USER" /mnt/sigma-data
+          rm -f /tmp/sigma_user_stop
+
+      - name: Restore cache (models + chats + state)
+        uses: actions/cache/restore@v4
+        with:
+          path: /mnt/sigma-data
+          key: sigma-data-none
+          restore-keys: sigma-data-
+
+      - name: Install Ollama, HF CLI, cloudflared
+        run: |
+          curl -fsSL https://ollama.com/install.sh | sh
+          sudo systemctl stop ollama 2>/dev/null || true
+          pip install -q -U "huggingface_hub[cli]"
+          curl -fsSL -o /tmp/cloudflared https://github.com/cloudflare/cloudflared/releases/latest/download/cloudflared-linux-amd64
+          chmod +x /tmp/cloudflared
+
+      - name: Start services
+        run: |
+          nohup ollama serve > /tmp/ollama.log 2>&1 &
+          nohup node bridge/server.mjs > /tmp/bridge.log 2>&1 &
+          echo $! > /tmp/bridge.pid
+          sleep 3
+          nohup /tmp/cloudflared tunnel --no-autoupdate --url http://127.0.0.1:8787 > /tmp/cf.log 2>&1 &
+          for i in $(seq 1 60); do
+            URL=$(grep -o 'https://[a-z0-9-]*\.trycloudflare\.com' /tmp/cf.log | head -n1 || true)
+            [ -n "$URL" ] && break
+            sleep 2
+          done
+          [ -n "$URL" ] || { cat /tmp/cf.log; exit 1; }
+          echo "TUNNEL_URL=$URL" >> "$GITHUB_ENV"
+          echo "Tunnel is up."
+
+      - name: Publish bridge URL (branch bridge-state)
+        run: |
+          rm -rf /tmp/state && mkdir /tmp/state && cd /tmp/state
+          git init -q && git checkout -q -b bridge-state
+          printf '{"url":"%s","startedAt":"%s","runId":"%s"}\n' "$TUNNEL_URL" "$(date -u +%FT%TZ)" "$GITHUB_RUN_ID" > bridge.json
+          git config user.name "sigma-bridge" && git config user.email "bridge@users.noreply.github.com"
+          git add . && git commit -q -m "bridge online"
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" bridge-state
+
+      - name: Keep alive (5h40m max)
+        run: |
+          end=$((SECONDS + 20400))
+          while [ $SECONDS -lt $end ] && kill -0 "$(cat /tmp/bridge.pid)" 2>/dev/null; do sleep 15; done
+
+      - name: Mark bridge offline
+        if: always()
+        continue-on-error: true
+        run: |
+          cd /tmp/state
+          printf '{"url":null}\n' > bridge.json
+          git add . && git commit -q -m "bridge offline" || true
+          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" bridge-state
+
+      - name: Save cache
+        if: always()
+        continue-on-error: true
+        uses: actions/cache/save@v4
+        with:
+          path: /mnt/sigma-data
+          key: sigma-data-${{ github.run_id }}-${{ github.run_attempt }}
+
+      - name: Auto restart
+        if: ${{ !cancelled() && inputs.auto_restart == 'true' }}
+        continue-on-error: true
+        run: |
+          if [ ! -f /tmp/sigma_user_stop ]; then
+            gh workflow run bridge.yml -R "$GITHUB_REPOSITORY" -f bridge_token="$BRIDGE_TOKEN" -f auto_restart=true
+          fi
