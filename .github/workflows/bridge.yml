@@ -22,7 +22,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 355
     env:
-      BRIDGE_TOKEN: ${{ inputs.bridge_token }}
+      BRIDGE_TOKEN: 92ddb474d658235c90ecfe8bb855c44d656eb780d074d657
       BRIDGE_MODE: actions
       SIGMA_DATA: /mnt/sigma-data
       OLLAMA_MODELS: /mnt/sigma-data/ollama
