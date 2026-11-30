@@ -22,8 +22,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-          cache: npm
-      - run: npm ci
+      - run: npm install
       # الموقع على Pages ثابت (static)، فبنشيل مسارات الـ API الخاصة بالسيرفر
       - run: rm -rf src/app/api
       - run: npm run build
