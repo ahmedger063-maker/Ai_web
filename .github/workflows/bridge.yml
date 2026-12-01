@@ -43,13 +43,8 @@ jobs:
           sudo chown -R "$USER" /mnt/sigma-data
           rm -f /tmp/sigma_user_stop
 
-      - name: Restore cache (models + chats + state)
-        uses: actions/cache/restore@v4
-        with:
-          path: /mnt/sigma-data
-          key: sigma-data-none
-          restore-keys: sigma-data-
-
+      # Model files are intentionally not restored from or saved to Actions cache.
+      # GitHub-hosted runners are ephemeral, so models will be downloaded again each run.
       - name: Install Ollama, HF CLI, cloudflared
         run: |
           curl -fsSL https://ollama.com/install.sh | sh
@@ -92,23 +87,17 @@ jobs:
         if: always()
         continue-on-error: true
         run: |
-          cd /tmp/state
-          printf '{"url":null}\n' > bridge.json
-          git add . && git commit -q -m "bridge offline" || true
-          git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" bridge-state
-
-      - name: Save cache
-        if: always()
-        continue-on-error: true
-        uses: actions/cache/save@v4
-        with:
-          path: /mnt/sigma-data
-          key: sigma-data-${{ github.run_id }}-${{ github.run_attempt }}
+          if [ -d /tmp/state/.git ]; then
+            cd /tmp/state
+            printf '{"url":null}\n' > bridge.json
+            git add . && git commit -q -m "bridge offline" || true
+            git push -q -f "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" bridge-state
+          fi
 
       - name: Auto restart
         if: ${{ !cancelled() && inputs.auto_restart == 'true' }}
         continue-on-error: true
         run: |
           if [ ! -f /tmp/sigma_user_stop ]; then
-            gh workflow run bridge.yml -R "$GITHUB_REPOSITORY" -f bridge_token="$BRIDGE_TOKEN" -f auto_restart=true
+            gh workflow run bridge.yml -R "$GITHUB_REPOSITORY" -f auto_restart=true
           fi
