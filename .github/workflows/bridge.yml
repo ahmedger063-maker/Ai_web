@@ -7,7 +7,7 @@ on:
     inputs:
       auto_restart:
         description: "إعادة التشغيل تلقائيًا بعد انتهاء المدة (6 ساعات حد أقصى للـ job)"
-        default: false"
+        default: false
 
 concurrency:
   group: sigma-bridge
